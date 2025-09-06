@@ -4,9 +4,8 @@ import { ToastContainer, toast } from 'react-toastify'
 import 'react-toastify/dist/ReactToastify.css'
 import { CircularProgress } from '@mui/material'
 import ReactModal from 'react-modal'
+import { motion } from 'framer-motion'  // corregido
 
-// Si tus archivos están en src/components mantén estas rutas;
-// de lo contrario usa './SearchInput' y './UserCard'
 import SearchInput from './components/SearchInput'
 import UserCard from './components/UserCard'
 
@@ -20,6 +19,9 @@ export default function App() {
   const [buscando, setBuscando] = useState(false)
   const [usuarioSeleccionado, setUsuarioSeleccionado] = useState(null)
   const [modalAbierto, setModalAbierto] = useState(false)
+  const [paginaActual, setPaginaActual] = useState(1)
+
+  const usuariosPorPagina = 9
 
   const obtenerUsuarios = useCallback(async () => {
     setLoading(true)
@@ -28,7 +30,6 @@ export default function App() {
       const { data } = await axios.get(`${API_URL}/usuarios`)
       setUsuarios(data)
       setFiltrados(data)
-      console.log(data)
     } catch (err) {
       console.error(err)
       setError('Error al cargar usuarios')
@@ -45,7 +46,6 @@ export default function App() {
   const filtrarUsuarios = useCallback(
     (query) => {
       setBuscando(true)
-
       setTimeout(() => {
         if (query.trim() === '') {
           setFiltrados(usuarios)
@@ -59,10 +59,28 @@ export default function App() {
           setFiltrados(resultados)
         }
         setBuscando(false)
-      }, 1000) // Simula un retardo de búsqueda
+      }, 1000)
     },
     [usuarios]
   )
+
+  // Resetear página al cambiar filtros
+  useEffect(() => {
+    setPaginaActual(1)
+  }, [filtrados])
+
+  // Calcular indices para paginación
+  const indiceUltimoUsuario = paginaActual * usuariosPorPagina
+  const indicePrimerUsuario = indiceUltimoUsuario - usuariosPorPagina
+  const usuariosPagina = filtrados.slice(indicePrimerUsuario, indiceUltimoUsuario)
+
+  const totalPaginas = Math.ceil(filtrados.length / usuariosPorPagina)
+
+  const cambiarPagina = (nuevaPagina) => {
+    if (nuevaPagina >= 1 && nuevaPagina <= totalPaginas) {
+      setPaginaActual(nuevaPagina)
+    }
+  }
 
   const abrirModal = (usuario) => {
     setUsuarioSeleccionado(usuario)
@@ -108,16 +126,49 @@ export default function App() {
       )}
 
       {!buscando && (
-        <div
-          className="grid grid-cols-1 sm:grid-cols-2  md:grid-cols-3 gap-4 mt-6"
-          role="grid"
-        >
-          {filtrados.map((usuario) => (
-            <div onClick={() => abrirModal(usuario)} key={usuario.id}>
-              <UserCard usuario={usuario} />
-            </div>
-          ))}
-        </div>
+        <>
+          <div
+            className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 mt-6"
+            role="grid"
+          >
+            {usuariosPagina.map((usuario) => (
+              <div onClick={() => abrirModal(usuario)} key={usuario.id}>
+                <UserCard usuario={usuario} />
+              </div>
+            ))}
+          </div>
+
+          {/* Controles de paginación */}
+          <div className="flex justify-center items-center gap-2 mt-6">
+            <button
+              onClick={() => cambiarPagina(paginaActual - 1)}
+              disabled={paginaActual === 1}
+              className="px-3 py-1 bg-gray-300 rounded disabled:opacity-50"
+            >
+              Anterior
+            </button>
+
+            {Array.from({ length: totalPaginas }, (_, i) => (
+              <button
+                key={i}
+                onClick={() => cambiarPagina(i + 1)}
+                className={`px-3 py-1 rounded ${
+                  paginaActual === i + 1 ? 'bg-blue-500 text-white' : 'bg-gray-200'
+                }`}
+              >
+                {i + 1}
+              </button>
+            ))}
+
+            <button
+              onClick={() => cambiarPagina(paginaActual + 1)}
+              disabled={paginaActual === totalPaginas}
+              className="px-3 py-1 bg-gray-300 rounded disabled:opacity-50"
+            >
+              Siguiente
+            </button>
+          </div>
+        </>
       )}
 
       <ReactModal
@@ -125,18 +176,21 @@ export default function App() {
         onRequestClose={cerrarModal}
         contentLabel="Detalles del Usuario"
         className="max-w-lg mx-auto mt-20 bg-white p-6 rounded shadow-lg outline-none"
-        overlayClassName="fixed inset-0 bg-black/50 bg-opacity-50 flex items-center justify-center"
+        overlayClassName="fixed inset-0 bg-black/50 flex items-center justify-center"
       >
         {usuarioSeleccionado && (
-          <div>
+          <motion.div
+            initial={{ opacity: 0, y: -20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -20 }}
+            transition={{ duration: 0.5 }}
+          >
             <img
-            className='w-32 h-32 rounded-full mx-auto mb-4'
+              className="w-32 h-32 rounded-full mx-auto mb-4"
               src={usuarioSeleccionado.foto}
               alt={usuarioSeleccionado.nombre}
             />
-            <h2 className="text-2xl font-bold mb-4">
-              {usuarioSeleccionado.nombre}
-            </h2>
+            <h2 className="text-2xl font-bold mb-4">{usuarioSeleccionado.nombre}</h2>
             <p className="mb-2">
               <strong>Apellidos:</strong> {usuarioSeleccionado.apellidos}
             </p>
@@ -144,8 +198,7 @@ export default function App() {
               <strong>Perfil:</strong> {usuarioSeleccionado.perfil}
             </p>
             <p className="mb-2">
-              <strong>Intereses:</strong>
-              {usuarioSeleccionado.intereses}
+              <strong>Intereses:</strong> {usuarioSeleccionado.intereses}
             </p>
             <p className="mb-2">
               <strong>Correo:</strong> {usuarioSeleccionado.correo}
@@ -156,7 +209,7 @@ export default function App() {
             >
               Cerrar
             </button>
-          </div>
+          </motion.div>
         )}
       </ReactModal>
 
